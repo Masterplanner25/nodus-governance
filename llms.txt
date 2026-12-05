@@ -1,6 +1,6 @@
 # nodus-governance
 
-> OperatorScope/ScopeBundle (PERM_* constants), PolicyBundle, TrustSurface (deny-by-default allowlist/blocklist), AuditTrail (append-only, multi-field query).
+> OperatorScope/ScopeBundle (PERM_* constants), PolicyBundle, TrustSurface (deny-by-default allowlist/blocklist per (channel_id, peer_id)), AuditTrail (append-only, multi-field query).
 > Part of the [Masterplan Infinite Weave](https://www.the-master-plan.com/) ecosystem.
 > Created by Shawn Knight.
 
@@ -8,12 +8,12 @@
 
 ## Status
 
-v0.1.0 — prepared, not yet published. All GitHub repos aligned at github.com/Masterplanner25.
+v0.1.0 — published on PyPI (https://pypi.org/project/nodus-governance/). All GitHub repos aligned at github.com/Masterplanner25.
 
 ## Install
 
 ```
-pip install nodus-governance  # once published
+pip install nodus-governance
 pip install -e . --no-deps  # dev install
 ```
 

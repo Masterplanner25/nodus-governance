@@ -1,14 +1,14 @@
 # nodus-governance
 
 **Operator governance for Nodus AI systems: scopes, policy bundles, trust
-surfaces, and an immutable audit trail.**
+surfaces, and an append-only audit trail.**
 
 Provides the management-plane primitives for controlling what operators can
-do, which approval rules apply, which channel peers are trusted, and a
-tamper-evident log of every governance decision. No required external
+do, which approval rules apply, which channel peers are trusted, and an
+in-memory log of governance decisions. No required external
 dependencies — pure stdlib.
 
-> **Status:** v0.1.0 — published on [PyPI](https://pypi.org/project/nodus-governance/).
+> **Status:** v0.1.0 — published on [PyPI](https://pypi.org/project/nodus-governance/) (the only release).
 
 ---
 
@@ -26,8 +26,8 @@ pip install nodus-governance
 |---|---|
 | `OperatorScope` / `ScopeBundle` | Named permission sets for operators |
 | `PolicyBundle` / `PolicyBundleRegistry` | Named approval rules + scope bundles |
-| `TrustSurface` | Per-channel allowlist/blocklist of trusted peers |
-| `AuditTrail` | Append-only governance event log with multi-field query |
+| `TrustSurface` / `TrustEntry` | Allowlist/blocklist of peers, keyed by `(channel_id, peer_id)` |
+| `AuditTrail` / `AuditEntry` | Append-only governance event log with multi-field query |
 
 ---
 
@@ -35,113 +35,198 @@ pip install nodus-governance
 
 ```python
 from nodus_governance import (
-    OperatorScope, ScopeBundle, ALL_PERMISSIONS,
-    PERM_MANAGE_AGENTS, PERM_MANAGE_KEYS,
-    PERM_MANAGE_POLICIES, PERM_VIEW_AUDIT_TRAIL,
-    PERM_MANAGE_EXTENSIONS, PERM_MANAGE_TRUST, PERM_ADMIN,
+    OperatorScope, ScopeBundle,
+    PERM_ADMIN, PERM_MANAGE_POLICIES, PERM_VIEW_AUDIT_TRAIL,
 )
 
-# Define a named scope
-read_only = OperatorScope(
-    name="read-only",
-    permissions=frozenset({PERM_VIEW_AUDIT_TRAIL}),
+# A scope is an id plus a list of permission strings
+auditor = OperatorScope(
+    id="auditor",
+    permissions=[PERM_VIEW_AUDIT_TRAIL],
+    description="Can read the audit trail",
 )
-admin_scope = OperatorScope(
-    name="admin",
-    permissions=ALL_PERMISSIONS,
-)
+print(auditor.has_permission(PERM_VIEW_AUDIT_TRAIL))  # True
+print(auditor.has_permission(PERM_ADMIN))             # False
 
-# Collect scopes into a bundle
-bundle = ScopeBundle(scopes=[read_only, admin_scope])
-scope = bundle.get("admin")         # OperatorScope | None
-has_perm = read_only.has(PERM_ADMIN)  # False
+# Convenience constructors
+admin = OperatorScope.admin()          # id="admin", permissions=["admin"]
+read_only = OperatorScope.read_only()  # id="read-only", permissions=["audit.view"]
+print(admin.has_permission(PERM_MANAGE_POLICIES))  # True: PERM_ADMIN implies every permission
+
+# Collect scopes into a named bundle
+bundle = ScopeBundle(name="ops", scopes=[auditor, admin])
+print(bundle.find_scope("admin"))  # OperatorScope | None
 ```
+
+Output:
+
+```
+True
+False
+True
+OperatorScope(id='admin', permissions=['admin'], description='Full admin')
+```
+
+`ScopeBundle.has_permission(operator_id, permission)` returns True if **any**
+scope in the bundle grants the permission. In 0.1.0 the `operator_id`
+argument is not used: scopes are not bound to operators, so the answer is the
+same for every operator id.
 
 ### Permission constants
 
 | Constant | String value |
 |---|---|
-| `PERM_MANAGE_AGENTS` | `"manage_agents"` |
-| `PERM_MANAGE_EXTENSIONS` | `"manage_extensions"` |
-| `PERM_MANAGE_KEYS` | `"manage_keys"` |
-| `PERM_MANAGE_POLICIES` | `"manage_policies"` |
-| `PERM_VIEW_AUDIT_TRAIL` | `"view_audit_trail"` |
-| `PERM_MANAGE_TRUST` | `"manage_trust"` |
-| `PERM_ADMIN` | `"admin"` |
+| `PERM_MANAGE_AGENTS` | `"agents.manage"` |
+| `PERM_MANAGE_EXTENSIONS` | `"extensions.manage"` |
+| `PERM_MANAGE_KEYS` | `"keys.manage"` |
+| `PERM_MANAGE_POLICIES` | `"policies.manage"` |
+| `PERM_VIEW_AUDIT_TRAIL` | `"audit.view"` |
+| `PERM_MANAGE_TRUST` | `"trust.manage"` |
+| `PERM_ADMIN` | `"admin"` (implies all permissions) |
+
+`ALL_PERMISSIONS` is a `frozenset` of all seven.
 
 ---
 
 ## PolicyBundle and registry
 
 ```python
-from nodus_governance import PolicyBundle, PolicyBundleRegistry
-
-bundle = PolicyBundle(
-    name="standard",
-    approval_rules={"agent.run": "require", "agent.cancel": "auto"},
-    scope_bundle=my_scope_bundle,
+from nodus_governance import (
+    OperatorScope, ScopeBundle, PolicyBundle, PolicyBundleRegistry,
 )
 
-registry = PolicyBundleRegistry()
-registry.register(bundle)
+policy = PolicyBundle(
+    name="standard",
+    # Plain dicts shaped like nodus-approvals rules; not validated here
+    approval_rules=[{"action": "agent.run", "mode": "require"}],
+    scopes=ScopeBundle(name="ops", scopes=[OperatorScope.admin()]),
+    description="Default policy",
+)
+print(policy.can_manage("operator-1"))  # True: a scope in the bundle grants policies.manage
 
-policy = registry.get("standard")   # PolicyBundle | None
-all_policies = registry.list_all()  # list[PolicyBundle]
-registry.unregister("standard")
+registry = PolicyBundleRegistry()
+registry.register(policy)               # replaces any bundle with the same name
+
+print(registry.get("standard").name)    # PolicyBundle | None
+print(len(registry.list_all()))         # list[PolicyBundle]
+print(registry.unregister("standard"))  # True if it was registered
 ```
+
+Output:
+
+```
+True
+standard
+1
+True
+```
+
+`can_manage()` returns False when the bundle has no `scopes`. Like
+`ScopeBundle.has_permission`, it does not use the operator id in 0.1.0.
 
 ---
 
 ## TrustSurface
 
+One `TrustSurface` holds entries for every channel; each call names the
+channel and the peer.
+
 ```python
 from nodus_governance import TrustSurface
 
-surface = TrustSurface(channel_id="slack", deny_by_default=True)
+surface = TrustSurface()  # default_trusted=False: unknown peers are untrusted
 
-surface.allow(peer_id="U123", reason="verified team member")
-surface.block(peer_id="U999", reason="known spam account")
+surface.trust("slack", "U123", granted_by="ops@example.com", reason="verified team member")
+surface.block("slack", "U999", reason="known spam account")
 
-surface.is_allowed("U123")   # True
-surface.is_allowed("U999")   # False (blocked)
-surface.is_allowed("U456")   # False (deny_by_default=True, not explicitly allowed)
+print(surface.is_trusted("slack", "U123"))    # True
+print(surface.is_trusted("slack", "U999"))    # False (blocked)
+print(surface.is_trusted("slack", "U456"))    # False (unknown, deny-by-default)
+print(surface.is_trusted("discord", "U123"))  # False (trust is per channel)
 
-entry = surface.get("U123")  # TrustEntry | None
-surface.revoke("U123")       # remove from allowlist
+entry = surface.get("slack", "U123")          # TrustEntry | None
+print(entry.trusted, entry.granted_by)
+print(len(surface.list_by_channel("slack")))
+print(surface.revoke("slack", "U123"))        # True if an entry was removed
+print(surface.is_trusted("slack", "U123"))    # False again
 ```
+
+Output:
+
+```
+True
+False
+False
+False
+True ops@example.com
+2
+True
+False
+```
+
+`TrustEntry` fields: `peer_id`, `channel_id`, `trusted` (True = allowed,
+False = blocked), `granted_by`, `reason`, `granted_at` (UTC `datetime`).
+Pass `TrustSurface(default_trusted=True)` to trust unknown peers instead.
 
 ---
 
 ## AuditTrail
 
 ```python
-from nodus_governance import AuditTrail, AuditEntry
+from nodus_governance import AuditTrail
 
 trail = AuditTrail()
 
 trail.record(
-    event_type="policy.applied",
     actor_id="operator-1",
-    target_id="agent-run-abc",
-    payload={"policy": "standard", "decision": "approve"},
+    action="policy.applied",
+    resource="agent-run:abc",
+    outcome="success",
+    metadata={"policy": "standard"},
+)
+trail.record(
+    actor_id="operator-2",
+    action="peer.blocked",
+    resource="slack:U999",
+    outcome="success",
 )
 
-# Query by multiple fields
-entries = trail.query(event_type="policy.applied")
-entries = trail.query(actor_id="operator-1")
-entries = trail.query(target_id="agent-run-abc", limit=10)
+# Filters are keyword-only and ANDed; results are most recent first
+entries = trail.query(action="policy.applied")
+entries = trail.query(actor_id="operator-1", outcome="success")
+print([e.action for e in trail.query()])
 
-# Each entry
 entry = entries[0]
-entry.id          # UUID str
-entry.event_type  # str
-entry.actor_id    # str | None
-entry.target_id   # str | None
-entry.payload     # dict | None
-entry.timestamp   # datetime (UTC)
+print(entry.id)         # UUID str
+print(entry.actor_id, entry.action, entry.resource, entry.outcome, entry.metadata)
+print(entry.timestamp)  # datetime (UTC)
+
+print(len(trail), [e.action for e in trail.all()])  # all(): insertion order
 ```
 
-The audit trail is **append-only** — entries cannot be modified or deleted.
+Example output (the id and timestamp differ on every run):
+
+```
+['peer.blocked', 'policy.applied']
+3870d8d6-7b1f-4e2d-8d94-294461f31e07
+operator-1 policy.applied agent-run:abc success {'policy': 'standard'}
+2026-12-05 23:52:14.592388+00:00
+2 ['policy.applied', 'peer.blocked']
+```
+
+`query()` also takes `resource=`, `since=` (a `datetime`; a naive one is
+treated as UTC) and `limit=` (default 100). **Caution:** when more entries
+match than `limit`, 0.1.0 returns the *oldest* `limit` matches (still ordered
+most recent first), not the newest.
+
+`AuditTrail(on_record=callback, max_in_memory=100_000)`: `on_record` is called
+with each new `AuditEntry` and is where durable storage belongs; exceptions it
+raises are swallowed. The trail keeps the last `max_in_memory` entries and
+drops the oldest beyond that.
+
+The trail is **append-only at the API level**: there is no delete or update
+method. It is not tamper-evident (no hashing or signing), and `AuditEntry` is
+a regular (non-frozen) dataclass, so a caller holding an entry can mutate it.
 
 ---
 
@@ -150,11 +235,13 @@ The audit trail is **append-only** — entries cannot be modified or deleted.
 - **No required dependencies.** Pure stdlib (`threading`, `dataclasses`,
   `datetime`, `uuid`).
 - **Thread-safe.** `PolicyBundleRegistry`, `TrustSurface`, and `AuditTrail`
-  use `threading.Lock`.
-- **Deny-by-default trust.** `TrustSurface(deny_by_default=True)` requires
-  explicit `allow()` calls before a peer is trusted.
-- **Immutable audit log.** `AuditTrail` is append-only with no delete or
-  update operations.
+  guard their state with `threading.Lock`. `OperatorScope` and `ScopeBundle`
+  are plain dataclasses with no locking.
+- **Deny-by-default trust.** `TrustSurface()` treats unknown peers as
+  untrusted; a peer is trusted only after `trust()` (or with
+  `default_trusted=True`).
+- **Append-only audit log.** `AuditTrail` has no delete or update operations.
+  Storage is in memory; persist through `on_record`.
 
 ---
 
