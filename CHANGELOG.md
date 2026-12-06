@@ -9,6 +9,15 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **`PolicyBundle.can_manage(operator_id)` and `ScopeBundle.has_permission` ignored
+  the operator id** (#4). Nothing linked an operator to a scope, so every id, `""`
+  included, got any permission some scope in the bundle granted. `OperatorScope` now
+  has `members` (operator ids; `admin()` and `read_only()` take `members=` too), and
+  both checks count only scopes the operator is a member of. New:
+  `OperatorScope.has_member()`, `ScopeBundle.scopes_for()`. **Not additive, and it
+  fails closed:** a scope built without `members` now grants nobody, so a caller
+  relying on the old answer gets False until it lists its operators.
+
 - **`AuditTrail.query(limit=N)` returned the oldest N matches, not the newest** (#3).
   It took the tail of the newest-first list, so once more than `limit` entries (100 by
   default) matched, the most recent ones were silently dropped. It now returns the

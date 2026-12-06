@@ -44,8 +44,10 @@ means changing the protection rule in the same change.
 - **The code is the API.** Until 2026-12-05 every README example and the 0.1.0
   CHANGELOG entry described an API that never shipped; both were rewritten against
   the code that day, with every README block run. The real API:
-  `OperatorScope(id=, permissions=[...], description=)` with `has_permission()` and the
-  `admin()` / `read_only()` constructors; `TrustSurface(default_trusted=False)` with
+  `OperatorScope(id=, permissions=[...], description=, members=[...])` with
+  `has_permission()`, `has_member()` and the `admin()` / `read_only()` constructors
+  (both take `members=`); `ScopeBundle.has_permission(operator_id, permission)` and
+  `scopes_for(operator_id)`; `TrustSurface(default_trusted=False)` with
   `trust()` / `block()` / `revoke()` / `is_trusted()` / `get()`, each taking
   `(channel_id, peer_id)`; `PolicyBundle(name=, approval_rules=[...], scopes=)`;
   `AuditTrail.record(*, actor_id, action, resource, outcome, metadata=None)` and
@@ -59,6 +61,10 @@ means changing the protection rule in the same change.
   at creation into `dict`/`list` subclasses that refuse every change (`_freeze` in
   `audit.py`). Subclasses rather than `MappingProxyType` so `json.dumps`, equality and
   pickling keep working for `on_record` callers.
+- **A permission is granted to an operator only through a scope that lists it in
+  `members`** (#4). `ScopeBundle.has_permission` and `PolicyBundle.can_manage` fail
+  closed: an operator in no scope, an empty id, or a scope with no members gets False.
+  Before #4 the operator id was ignored; do not reintroduce a bundle-wide answer.
 - "Append-only" is about the API, not retention: the trail is in-memory and keeps the
   last `max_in_memory` entries (default 100,000), dropping the oldest. Durable storage
   is the caller's `on_record` callback, whose exceptions are swallowed.

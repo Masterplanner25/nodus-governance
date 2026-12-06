@@ -27,7 +27,11 @@ class PolicyBundle:
     description: str = ""
 
     def can_manage(self, operator_id: str) -> bool:
-        """Return True if *operator_id* has MANAGE_POLICIES permission in this bundle."""
+        """Return True if *operator_id* has MANAGE_POLICIES permission in this bundle.
+
+        Only through a scope that lists *operator_id* in its ``members`` (#4); see
+        ``ScopeBundle.has_permission``. False when the bundle has no ``scopes``.
+        """
         from .scope import PERM_MANAGE_POLICIES  # noqa: PLC0415
         if self.scopes is None:
             return False
