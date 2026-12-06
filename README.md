@@ -225,8 +225,12 @@ raises are swallowed. The trail keeps the last `max_in_memory` entries and
 drops the oldest beyond that.
 
 The trail is **append-only at the API level**: there is no delete or update
-method. It is not tamper-evident (no hashing or signing), and `AuditEntry` is
-a regular (non-frozen) dataclass, so a caller holding an entry can mutate it.
+method, and entries are read-only (since #5). `AuditEntry` is a frozen dataclass,
+so assigning a field raises `dataclasses.FrozenInstanceError`, and its `metadata`
+is a deep copy taken when it was recorded that refuses changes (`TypeError`),
+nested dicts and lists included. It still behaves as a dict for reading:
+`json.dumps`, equality and pickling work. The trail is not tamper-evident (no
+hashing or signing); that is a property of where `on_record` persists it.
 
 ---
 

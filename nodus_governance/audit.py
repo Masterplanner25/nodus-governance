@@ -8,9 +8,54 @@ from datetime import datetime, timezone
 from typing import Any, Optional
 
 
-@dataclass
+def _read_only(*_: Any, **__: Any) -> Any:
+    raise TypeError("an audit entry's metadata is read-only")
+
+
+class _FrozenDict(dict):
+    """A ``dict`` that refuses every change.
+
+    A dict subclass rather than ``types.MappingProxyType`` so that what callers
+    already do with ``entry.metadata`` keeps working: ``json.dumps`` it, compare it
+    to a dict, print it, pickle or deep-copy it.
+    """
+
+    __setitem__ = __delitem__ = _read_only
+    clear = pop = popitem = setdefault = update = _read_only
+    __ior__ = _read_only
+
+    def __reduce__(self):
+        return (type(self), (dict(self),))
+
+
+class _FrozenList(list):
+    """A ``list`` that refuses every change; see ``_FrozenDict``."""
+
+    __setitem__ = __delitem__ = __iadd__ = __imul__ = _read_only
+    append = extend = insert = pop = remove = clear = sort = reverse = _read_only
+
+    def __reduce__(self):
+        return (type(self), (list(self),))
+
+
+def _freeze(value: Any) -> Any:
+    """A deep, read-only copy of *value*'s dicts and lists (#5)."""
+    if isinstance(value, dict):
+        return _FrozenDict((k, _freeze(v)) for k, v in value.items())
+    if isinstance(value, (list, tuple)):
+        frozen = [_freeze(v) for v in value]
+        return tuple(frozen) if isinstance(value, tuple) else _FrozenList(frozen)
+    return value
+
+
+@dataclass(frozen=True)
 class AuditEntry:
     """One immutable governance event in the audit trail.
+
+    Frozen (#5): assigning to a field raises ``dataclasses.FrozenInstanceError``,
+    and ``metadata`` is a deep read-only copy taken at creation, so neither the
+    entry nor anything nested in its metadata can be edited through a reference
+    returned by ``record()``, ``all()``, ``query()`` or passed to ``on_record``.
 
     Attributes
     ----------
@@ -30,6 +75,11 @@ class AuditEntry:
     resource: str
     outcome: str
     metadata: dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        # Frozen, so the copy is written past the dataclass's own __setattr__.
+        # Covers entries built directly too, not only through record().
+        object.__setattr__(self, "metadata", _freeze(dict(self.metadata or {})))
 
 
 class AuditTrail:

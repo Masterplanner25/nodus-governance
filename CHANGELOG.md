@@ -15,6 +15,15 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `limit` most recent matches, newest first. `limit=0` returns none; it used to
   return every entry.
 
+- **`AuditEntry` is immutable, as documented** (#5). It was a plain dataclass, and
+  `all()` / `query()` return the stored objects, so any caller could rewrite the
+  trail in place (`entry.action = "tampered"` changed what later queries saw). It is
+  now a frozen dataclass, and `metadata` is a deep read-only copy taken at creation,
+  nested dicts and lists included; it still reads, compares, pickles and
+  `json.dumps` as a dict. **Not additive:** code that edited a recorded entry now
+  gets `FrozenInstanceError` or `TypeError`; build a new entry with
+  `dataclasses.replace` instead.
+
 ---
 
 ## [0.1.0] — 2026-05-31
