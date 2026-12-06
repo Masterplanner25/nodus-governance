@@ -1,6 +1,6 @@
 # nodus-governance
 
-> OperatorScope/ScopeBundle (PERM_* constants), PolicyBundle, TrustSurface (deny-by-default allowlist/blocklist per (channel_id, peer_id)), AuditTrail (append-only, multi-field query).
+> OperatorScope/ScopeBundle (PERM_* constants; permissions are granted per operator through scope `members`), PolicyBundle, TrustSurface (deny-by-default allowlist/blocklist per (channel_id, peer_id)), AuditTrail (append-only, read-only entries, multi-field query).
 > Part of the [Masterplan Infinite Weave](https://www.the-master-plan.com/) ecosystem.
 > Created by Shawn Knight.
 
