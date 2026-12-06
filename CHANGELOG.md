@@ -15,39 +15,51 @@ Initial release.
 
 ### Added
 
-- **Permission constants** — `PERM_MANAGE_AGENTS`, `PERM_MANAGE_EXTENSIONS`,
-  `PERM_MANAGE_KEYS`, `PERM_MANAGE_POLICIES`, `PERM_VIEW_AUDIT_TRAIL`,
-  `PERM_MANAGE_TRUST`, `PERM_ADMIN`, `ALL_PERMISSIONS` (frozenset of all).
+> Corrected 2026-12-05: the entry as first written described an API that did
+> not ship. The list below is checked against the published 0.1.0 wheel, whose
+> sources are identical to `main` at the time of correction.
 
-- **`OperatorScope`** — named set of permissions. `has(perm)` checks
-  membership. Immutable (frozen dataclass).
+- **Permission constants** — `PERM_MANAGE_AGENTS` (`"agents.manage"`),
+  `PERM_MANAGE_EXTENSIONS` (`"extensions.manage"`), `PERM_MANAGE_KEYS`
+  (`"keys.manage"`), `PERM_MANAGE_POLICIES` (`"policies.manage"`),
+  `PERM_VIEW_AUDIT_TRAIL` (`"audit.view"`), `PERM_MANAGE_TRUST`
+  (`"trust.manage"`), `PERM_ADMIN` (`"admin"`, implies all),
+  `ALL_PERMISSIONS` (frozenset of all).
 
-- **`ScopeBundle`** — collection of `OperatorScope` objects. `get(name)`,
-  `list_all()`, `add(scope)`. Thread-safe.
+- **`OperatorScope`** — dataclass `(id, permissions: list[str], description)`.
+  `has_permission(perm)` (True for `PERM_ADMIN` too); `admin()` and
+  `read_only()` constructors.
 
-- **`PolicyBundle`** — named approval_rules dict + `ScopeBundle`. Fields:
-  `name`, `approval_rules` (action → mode string), `scope_bundle`.
+- **`ScopeBundle`** — dataclass `(name, scopes: list[OperatorScope])`.
+  `has_permission(operator_id, perm)`, `find_scope(scope_id)`.
+
+- **`PolicyBundle`** — dataclass `(name, approval_rules: list[dict], scopes:
+  ScopeBundle | None, description)`. `can_manage(operator_id)`.
 
 - **`PolicyBundleRegistry`** — thread-safe registry of `PolicyBundle` objects.
-  `register`, `unregister`, `get`, `list_all`.
+  `register`, `unregister`, `get`, `list_all`, `len()`.
 
-- **`TrustEntry`** — one trust or block record. Fields: `peer_id`, `allowed`
-  (bool), `reason`, `recorded_at`.
+- **`TrustEntry`** — one trust or block record. Fields: `peer_id`,
+  `channel_id`, `trusted` (bool), `granted_by`, `reason`, `granted_at`.
 
-- **`TrustSurface`** — per-channel allowlist/blocklist with deny-by-default
-  option. `allow(peer_id, reason?)`, `block(peer_id, reason?)`,
-  `revoke(peer_id)`, `is_allowed(peer_id)`, `get(peer_id)`. Thread-safe.
+- **`TrustSurface`** — allowlist/blocklist keyed by `(channel_id, peer_id)`,
+  deny-by-default unless `default_trusted=True`. `trust(channel_id, peer_id,
+  *, granted_by?, reason?)`, `block(...)`, `revoke(channel_id, peer_id)`,
+  `is_trusted(channel_id, peer_id)`, `get(channel_id, peer_id)`,
+  `list_by_channel(channel_id)`. Thread-safe.
 
-- **`AuditEntry`** — one immutable governance event. Fields: `id` (UUID),
-  `event_type`, `actor_id`, `target_id`, `payload`, `timestamp` (UTC datetime).
+- **`AuditEntry`** — one governance event. Fields: `id` (UUID), `timestamp`
+  (UTC datetime), `actor_id`, `action`, `resource`, `outcome`, `metadata`.
 
-- **`AuditTrail`** — append-only log. `record(event_type, actor_id?,
-  target_id?, payload?)`. `query(event_type?, actor_id?, target_id?, limit?)`
-  returns matching entries in insertion order. Thread-safe. No delete or
-  update operations.
+- **`AuditTrail(on_record=None, max_in_memory=100_000)`** — append-only
+  in-memory log. `record(*, actor_id, action, resource, outcome,
+  metadata=None)`. `query(*, actor_id?, action?, resource?, outcome?,
+  since?, limit=100)` returns matches most recent first. `all()` returns
+  every entry in insertion order. Thread-safe. No delete or update
+  operations.
 
 - **28 tests** in `tests/test_governance.py`.
 
 - **No required dependencies** — pure stdlib.
 
-[0.1.0]: https://github.com/Masterplanner25/nodus-governance/releases/tag/v0.1.0
+[0.1.0]: https://pypi.org/project/nodus-governance/0.1.0/

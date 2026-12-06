@@ -19,7 +19,7 @@ pytest tests/ -q
 - Python 3.11+
 - No required external dependencies (stdlib only)
 - `AuditTrail` is append-only — do not add delete or update operations
-- `TrustSurface` is deny-by-default — explicit `allow()` required
+- `TrustSurface` is deny-by-default — an explicit `trust()` is required (unless `default_trusted=True`)
 - Thread-safe: use `threading.Lock` for all shared state
 
 ## Submitting changes

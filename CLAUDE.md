@@ -36,16 +36,16 @@ regression you caused.
 
 ## Rules
 
-- **The code is the API; the README and the 0.1.0 CHANGELOG entry are not.** Checked
-  2026-12-05, every example in the README fails against the code. The real API:
+- **The code is the API.** Until 2026-12-05 every README example and the 0.1.0
+  CHANGELOG entry described an API that never shipped; both were rewritten against
+  the code that day, with every README block run. The real API:
   `OperatorScope(id=, permissions=[...], description=)` with `has_permission()` and the
   `admin()` / `read_only()` constructors; `TrustSurface(default_trusted=False)` with
   `trust()` / `block()` / `revoke()` / `is_trusted()` / `get()`, each taking
   `(channel_id, peer_id)`; `PolicyBundle(name=, approval_rules=[...], scopes=)`;
   `AuditTrail.record(*, actor_id, action, resource, outcome, metadata=None)` and
-  `query()` filtering on those fields, returning **most recent first** (the CHANGELOG
-  says insertion order). Read the module before writing an example or a test from the
-  docs.
+  `query()` filtering on those fields, returning **most recent first**. Read the
+  module before writing an example or a test, and run any README block you change.
 - **`AuditTrail` stays append-only, and `TrustSurface` stays deny-by-default** (unknown
   peers untrusted unless `default_trusted=True`). Both are stated as contracts in
   `CONTRIBUTING.md`; a delete or update method on the trail, or flipping the default,
@@ -55,7 +55,6 @@ regression you caused.
   is the caller's `on_record` callback, whose exceptions are swallowed.
 - Shared state is guarded with `threading.Lock` (`CONTRIBUTING.md`); keep that for any
   new mutable state.
-- `llms.txt` still says "v0.1.0 — prepared, not yet published". It is published.
 
 ## Version
 
@@ -71,7 +70,7 @@ it.
 4. `python -m twine upload dist/nodus_governance-X.Y.Z*` (account-scoped token in
    `~/.pypirc`). **Never write a token into any file in any repo.**
 5. Tag `vX.Y.Z` and create the GitHub release **only after** the upload succeeds. No tag
-   or GitHub release exists for 0.1.0, although the CHANGELOG links to one.
+   or GitHub release exists for 0.1.0; the CHANGELOG link points at PyPI.
 6. `pip install nodus-governance==X.Y.Z` in a fresh venv to confirm. PyPI's JSON API and
    simple index lag for minutes after an upload; that is not a failed upload.
 
