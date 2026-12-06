@@ -55,6 +55,10 @@ means changing the protection rule in the same change.
   peers untrusted unless `default_trusted=True`). Both are stated as contracts in
   `CONTRIBUTING.md`; a delete or update method on the trail, or flipping the default,
   is a breaking change, not a feature.
+- **`AuditEntry` is immutable** (#5): a frozen dataclass, and `metadata` is deep-copied
+  at creation into `dict`/`list` subclasses that refuse every change (`_freeze` in
+  `audit.py`). Subclasses rather than `MappingProxyType` so `json.dumps`, equality and
+  pickling keep working for `on_record` callers.
 - "Append-only" is about the API, not retention: the trail is in-memory and keeps the
   last `max_in_memory` entries (default 100,000), dropping the oldest. Durable storage
   is the caller's `on_record` callback, whose exceptions are swallowed.

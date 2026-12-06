@@ -1,6 +1,7 @@
 """nodus-governance tests."""
 from datetime import datetime, timezone, timedelta
 
+import pytest
 
 from nodus_governance import (
     ALL_PERMISSIONS,
@@ -260,3 +261,69 @@ def test_audit_max_in_memory():
     for i in range(10):
         audit.record(actor_id="ops", action=f"a{i}", resource="r", outcome="ok")
     assert len(audit) == 5
+
+
+# #5: AuditEntry was documented immutable but was a plain dataclass, and all()
+# / query() return the stored objects, so a caller could rewrite the trail.
+
+def _trail_with_entries():
+    audit = AuditTrail()
+    for i in range(3):
+        audit.record(actor_id="ops", action=str(i), resource="r", outcome="ok",
+                     metadata={"n": i, "tags": ["a"], "nested": {"k": i}})
+    return audit
+
+
+# closes: #5
+def test_audit_entry_fields_cannot_be_reassigned():
+    import dataclasses
+
+    audit = _trail_with_entries()
+    for entry in (audit.all()[0], audit.query()[0]):
+        with pytest.raises(dataclasses.FrozenInstanceError):
+            entry.action = "tampered"
+    assert [e.action for e in audit.all()] == ["0", "1", "2"]
+    assert len(audit.query(action="0")) == 1
+
+
+# closes: #5
+def test_audit_entry_metadata_is_read_only_all_the_way_down():
+    audit = _trail_with_entries()
+    meta = audit.all()[0].metadata
+    for edit in (
+        lambda: meta.__setitem__("n", 99),
+        lambda: meta.update(n=99),
+        lambda: meta.pop("n"),
+        lambda: meta["nested"].__setitem__("k", 99),
+        lambda: meta["tags"].append("b"),
+    ):
+        with pytest.raises(TypeError):
+            edit()
+    assert audit.all()[0].metadata == {"n": 0, "tags": ["a"], "nested": {"k": 0}}
+
+
+# closes: #5
+def test_audit_entry_is_copied_from_the_callers_metadata():
+    audit = AuditTrail()
+    source = {"channel": "slack", "tags": ["a"]}
+    audit.record(actor_id="o", action="a", resource="r", outcome="ok", metadata=source)
+    source["channel"] = "changed"
+    source["tags"].append("b")
+    assert audit.all()[0].metadata == {"channel": "slack", "tags": ["a"]}
+
+
+def test_audit_entry_metadata_still_serialises_and_compares():
+    # A dict subclass, not a mappingproxy, so persisting it in on_record works.
+    import copy
+    import json
+    import pickle
+
+    captured = []
+    audit = AuditTrail(on_record=captured.append)
+    entry = audit.record(actor_id="o", action="a", resource="r", outcome="ok",
+                         metadata={"k": [1, {"x": 2}]})
+    assert json.loads(json.dumps(entry.metadata)) == {"k": [1, {"x": 2}]}
+    assert entry.metadata == {"k": [1, {"x": 2}]}
+    assert pickle.loads(pickle.dumps(entry)).metadata == entry.metadata
+    assert copy.deepcopy(entry).metadata == entry.metadata
+    assert captured[0] is entry
