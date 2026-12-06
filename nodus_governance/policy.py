@@ -5,7 +5,7 @@ import threading
 from dataclasses import dataclass, field
 from typing import Optional
 
-from .scope import OperatorScope, ScopeBundle
+from .scope import ScopeBundle
 
 
 @dataclass

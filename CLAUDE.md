@@ -27,12 +27,17 @@ cd C:\dev\nodus-governance
 ```
 
 The language repo's `.venv` has this package installed editable from this checkout.
-**There is no CI in this repo** (no `.github/workflows/`): a local run is the only check
-before merge.
+Run the whole suite and ruff before pushing.
 
-Ruff is not configured here and `ruff check .` is not clean (unused imports in
-`policy.py` and the tests). It is not a gate in this repo; do not read its output as a
-regression you caused.
+**CI** (`.github/workflows/ci.yml`, since 2026-12-06) runs one job, `test`, on every push
+and PR. It installs `.[dev]` on Python 3.11 (the floor), runs ruff (pinned in CI; its
+rules are stated in `pyproject.toml`, so a newer ruff cannot change the verdict) and
+pytest, and runs pytest again on 3.12 and 3.13. It builds the wheel and sdist, runs
+`twine check`, and installs the wheel outside the checkout, where it checks the two
+contracts: `TrustSurface` is deny-by-default, and `AuditTrail` has no delete, remove,
+update or clear method. `test` is the required status check on `main`, and the branch
+must be up to date with `main`. The protection applies to admins too. Renaming the job
+means changing the protection rule in the same change.
 
 ## Rules
 
