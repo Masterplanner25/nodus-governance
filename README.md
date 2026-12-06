@@ -8,7 +8,7 @@ do, which approval rules apply, which channel peers are trusted, and an
 in-memory log of governance decisions. No required external
 dependencies — pure stdlib.
 
-> **Status:** v0.1.0 — published on [PyPI](https://pypi.org/project/nodus-governance/) (the only release).
+> **Status:** v0.2.0 — published on [PyPI](https://pypi.org/project/nodus-governance/).
 
 ---
 

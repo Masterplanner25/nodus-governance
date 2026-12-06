@@ -7,7 +7,7 @@ Management-plane primitives for operators: permission constants and `OperatorSco
 `TrustSurface` / `TrustEntry`, a per-`(channel_id, peer_id)` allowlist and blocklist
 (`trust.py`), and `AuditTrail` / `AuditEntry`, an append-only event log (`audit.py`).
 Pure stdlib, no required dependencies. Published to **PyPI** as `nodus-governance`
-(0.1.0 is the only release).
+(latest 0.2.0).
 
 It is a standalone package in the Nodus ecosystem (listed under Tier 4 in the language
 repo's `docs/ecosystem/README.md`, although it depends on nothing):
@@ -80,12 +80,13 @@ it.
 
 1. `CHANGELOG.md` `[Unreleased]` → `[X.Y.Z] - date`; bump `pyproject.toml`.
 2. Run the suite. PR to `main` and merge it (`main` requires a PR).
-3. Clear `dist/` (it holds the 0.1.0 build), then from a clean tree:
+3. Clear `dist/` (it holds older builds), then from a clean tree:
    `python -m build` → `python -m twine check dist/*`.
 4. `python -m twine upload dist/nodus_governance-X.Y.Z*` (account-scoped token in
    `~/.pypirc`). **Never write a token into any file in any repo.**
-5. Tag `vX.Y.Z` and create the GitHub release **only after** the upload succeeds. No tag
-   or GitHub release exists for 0.1.0; the CHANGELOG link points at PyPI.
+5. Tag `vX.Y.Z` and create the GitHub release **only after** the upload succeeds. 0.2.0
+   was the first with a tag and a GitHub release; 0.1.0 was PyPI-only, and the CHANGELOG
+   links it to its PyPI page.
 6. `pip install nodus-governance==X.Y.Z` in a fresh venv to confirm. PyPI's JSON API and
    simple index lag for minutes after an upload; that is not a failed upload.
 
