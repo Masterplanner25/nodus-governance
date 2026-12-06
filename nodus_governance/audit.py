@@ -105,7 +105,8 @@ class AuditTrail:
     ) -> list[AuditEntry]:
         """Query entries with optional filters.
 
-        All non-None filters are ANDed.  Returns most-recent entries first.
+        All non-None filters are ANDed.  Returns at most *limit* entries, the most
+        recent matches, newest first.  ``limit=0`` (or less) returns none.
         """
         with self._lock:
             entries = list(self._entries)
@@ -123,7 +124,9 @@ class AuditTrail:
                 since = since.replace(tzinfo=timezone.utc)
             entries = [e for e in entries if e.timestamp >= since]
 
-        return list(reversed(entries))[-limit:]
+        # #3: newest first, then the first `limit` of those. `[-limit:]` took the
+        # tail of the newest-first list, the oldest matches, and at limit=0 all.
+        return list(reversed(entries))[: max(0, limit)]
 
     def all(self) -> list[AuditEntry]:
         """Return all entries in insertion order."""

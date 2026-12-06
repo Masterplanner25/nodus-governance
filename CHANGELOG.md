@@ -7,6 +7,14 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **`AuditTrail.query(limit=N)` returned the oldest N matches, not the newest** (#3).
+  It took the tail of the newest-first list, so once more than `limit` entries (100 by
+  default) matched, the most recent ones were silently dropped. It now returns the
+  `limit` most recent matches, newest first. `limit=0` returns none; it used to
+  return every entry.
+
 ---
 
 ## [0.1.0] — 2026-05-31

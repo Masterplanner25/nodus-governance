@@ -208,6 +208,27 @@ def test_audit_query_limit():
     assert len(results) == 3
 
 
+# closes: #3
+def test_audit_query_limit_keeps_the_newest_matches():
+    # The count alone passed while the oldest matches came back.
+    audit = AuditTrail()
+    for i in range(5):
+        audit.record(actor_id="ops", action=str(i), resource="r", outcome="ok")
+    assert [e.action for e in audit.query()] == ["4", "3", "2", "1", "0"]
+    assert [e.action for e in audit.query(limit=2)] == ["4", "3"]
+    assert [e.action for e in audit.query(action="1", limit=5)] == ["1"]
+
+
+# closes: #3
+def test_audit_query_limit_zero_returns_nothing():
+    # `[-0:]` was the whole list, so limit=0 returned every entry.
+    audit = AuditTrail()
+    for i in range(3):
+        audit.record(actor_id="ops", action=str(i), resource="r", outcome="ok")
+    assert audit.query(limit=0) == []
+    assert audit.query(limit=-1) == []
+
+
 def test_audit_on_record_callback():
     callbacks = []
     audit = AuditTrail(on_record=callbacks.append)
