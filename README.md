@@ -39,23 +39,28 @@ from nodus_governance import (
     PERM_ADMIN, PERM_MANAGE_POLICIES, PERM_VIEW_AUDIT_TRAIL,
 )
 
-# A scope is an id plus a list of permission strings
+# A scope is an id, a list of permission strings, and the operators it is granted to
 auditor = OperatorScope(
     id="auditor",
     permissions=[PERM_VIEW_AUDIT_TRAIL],
     description="Can read the audit trail",
+    members=["dana"],
 )
 print(auditor.has_permission(PERM_VIEW_AUDIT_TRAIL))  # True
 print(auditor.has_permission(PERM_ADMIN))             # False
 
 # Convenience constructors
-admin = OperatorScope.admin()          # id="admin", permissions=["admin"]
-read_only = OperatorScope.read_only()  # id="read-only", permissions=["audit.view"]
+admin = OperatorScope.admin(members=["root"])  # id="admin", permissions=["admin"]
+read_only = OperatorScope.read_only()          # id="read-only", permissions=["audit.view"]
 print(admin.has_permission(PERM_MANAGE_POLICIES))  # True: PERM_ADMIN implies every permission
 
-# Collect scopes into a named bundle
+# Collect scopes into a named bundle, and ask per operator
 bundle = ScopeBundle(name="ops", scopes=[auditor, admin])
 print(bundle.find_scope("admin"))  # OperatorScope | None
+print(bundle.has_permission("dana", PERM_VIEW_AUDIT_TRAIL))  # True: dana is in auditor
+print(bundle.has_permission("dana", PERM_MANAGE_POLICIES))   # False
+print(bundle.has_permission("eve", PERM_VIEW_AUDIT_TRAIL))   # False: eve is in no scope
+print([s.id for s in bundle.scopes_for("root")])
 ```
 
 Output:
@@ -64,13 +69,18 @@ Output:
 True
 False
 True
-OperatorScope(id='admin', permissions=['admin'], description='Full admin')
+OperatorScope(id='admin', permissions=['admin'], description='Full admin', members=['root'])
+True
+False
+False
+['admin']
 ```
 
-`ScopeBundle.has_permission(operator_id, permission)` returns True if **any**
-scope in the bundle grants the permission. In 0.1.0 the `operator_id`
-argument is not used: scopes are not bound to operators, so the answer is the
-same for every operator id.
+`ScopeBundle.has_permission(operator_id, permission)` returns True only if a
+scope that lists `operator_id` in its `members` grants the permission. It fails
+closed: an operator in no scope, an empty id, or a scope with no `members` gets
+False. In 0.1.0 the operator id was ignored, so every id got any permission some
+scope in the bundle granted (#4).
 
 ### Permission constants
 
@@ -99,10 +109,11 @@ policy = PolicyBundle(
     name="standard",
     # Plain dicts shaped like nodus-approvals rules; not validated here
     approval_rules=[{"action": "agent.run", "mode": "require"}],
-    scopes=ScopeBundle(name="ops", scopes=[OperatorScope.admin()]),
+    scopes=ScopeBundle(name="ops", scopes=[OperatorScope.admin(members=["operator-1"])]),
     description="Default policy",
 )
-print(policy.can_manage("operator-1"))  # True: a scope in the bundle grants policies.manage
+print(policy.can_manage("operator-1"))  # True: operator-1 is in a scope granting policies.manage
+print(policy.can_manage("intruder"))    # False: in no scope
 
 registry = PolicyBundleRegistry()
 registry.register(policy)               # replaces any bundle with the same name
@@ -116,13 +127,14 @@ Output:
 
 ```
 True
+False
 standard
 1
 True
 ```
 
-`can_manage()` returns False when the bundle has no `scopes`. Like
-`ScopeBundle.has_permission`, it does not use the operator id in 0.1.0.
+`can_manage()` returns False when the bundle has no `scopes`, and otherwise asks
+`ScopeBundle.has_permission` for that operator.
 
 ---
 
@@ -215,9 +227,9 @@ operator-1 policy.applied agent-run:abc success {'policy': 'standard'}
 ```
 
 `query()` also takes `resource=`, `since=` (a `datetime`; a naive one is
-treated as UTC) and `limit=` (default 100). **Caution:** when more entries
-match than `limit`, 0.1.0 returns the *oldest* `limit` matches (still ordered
-most recent first), not the newest.
+treated as UTC) and `limit=` (default 100): it returns the `limit` most recent
+matches, and `limit=0` returns none. (0.1.0 returned the *oldest* `limit`
+matches, and every entry at `limit=0`; #3.)
 
 `AuditTrail(on_record=callback, max_in_memory=100_000)`: `on_record` is called
 with each new `AuditEntry` and is where durable storage belongs; exceptions it

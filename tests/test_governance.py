@@ -42,12 +42,53 @@ def test_scope_bundle_has_permission():
     bundle = ScopeBundle(
         name="ops",
         scopes=[
-            OperatorScope(id="viewer", permissions=[PERM_VIEW_AUDIT_TRAIL]),
-            OperatorScope(id="manager", permissions=[PERM_MANAGE_POLICIES]),
+            OperatorScope(id="viewer", permissions=[PERM_VIEW_AUDIT_TRAIL], members=["vic"]),
+            OperatorScope(id="manager", permissions=[PERM_MANAGE_POLICIES], members=["mo"]),
         ],
     )
-    assert bundle.has_permission("any-op", PERM_VIEW_AUDIT_TRAIL) is True
-    assert bundle.has_permission("any-op", PERM_MANAGE_EXTENSIONS) is False
+    assert bundle.has_permission("vic", PERM_VIEW_AUDIT_TRAIL) is True
+    assert bundle.has_permission("vic", PERM_MANAGE_POLICIES) is False
+    assert bundle.has_permission("mo", PERM_MANAGE_POLICIES) is True
+    assert bundle.has_permission("vic", PERM_MANAGE_EXTENSIONS) is False
+
+
+# #4: has_permission and can_manage ignored the operator id, so any id got a
+# permission whenever any scope in the bundle granted it.
+
+def _managed_policy(**scope_kwargs):
+    from nodus_governance import PolicyBundle
+
+    return PolicyBundle(
+        name="p",
+        scopes=ScopeBundle(name="ops", scopes=[
+            OperatorScope(id="managers", permissions=[PERM_MANAGE_POLICIES], **scope_kwargs),
+        ]),
+    )
+
+
+# closes: #4
+def test_can_manage_refuses_an_operator_outside_every_scope():
+    policy = _managed_policy(members=["alice"])
+    assert policy.can_manage("alice") is True
+    assert policy.can_manage("anyone-at-all") is False
+    assert policy.can_manage("") is False
+
+
+# closes: #4
+def test_a_scope_without_members_grants_nobody():
+    policy = _managed_policy()
+    assert policy.can_manage("alice") is False
+    bundle = ScopeBundle(name="ops", scopes=[OperatorScope.admin()])
+    assert bundle.has_permission("alice", PERM_MANAGE_POLICIES) is False
+
+
+# closes: #4
+def test_admin_membership_implies_every_permission_for_that_operator_only():
+    bundle = ScopeBundle(name="ops", scopes=[OperatorScope.admin(members=["root"])])
+    assert bundle.has_permission("root", PERM_MANAGE_EXTENSIONS) is True
+    assert bundle.has_permission("someone-else", PERM_MANAGE_EXTENSIONS) is False
+    assert [s.id for s in bundle.scopes_for("root")] == ["admin"]
+    assert bundle.scopes_for("someone-else") == []
 
 
 def test_scope_bundle_find_scope():
