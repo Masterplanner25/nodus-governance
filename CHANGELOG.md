@@ -7,6 +7,15 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+---
+
+## [0.2.0] — 2026-12-06
+
+**A minor, because two things callers relied on change** (#4, #5): permission checks
+are per operator and fail closed, so a scope without `members` grants nobody; and a
+recorded `AuditEntry` can no longer be edited. The first release with a git tag and a
+GitHub release; 0.1.0 was published to PyPI only.
+
 ### Added
 
 - **`py.typed`**: the package's annotations are visible to type checkers. mypy is
@@ -100,4 +109,5 @@ Initial release.
 
 - **No required dependencies** — pure stdlib.
 
+[0.2.0]: https://github.com/Masterplanner25/nodus-governance/releases/tag/v0.2.0
 [0.1.0]: https://pypi.org/project/nodus-governance/0.1.0/

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nodus-governance"
-version = "0.1.0"
+version = "0.2.0"
 description = "Operator governance: scopes, policy bundles, trust surfaces, and immutable audit trail"
 authors = [{ name = "Shawn Knight" }]
 license = "MIT"
